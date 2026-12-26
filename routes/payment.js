@@ -104,16 +104,7 @@ router.post('/direct-request', (req, res) => {
   const amount = Math.max(0, subtotal - discount);
 
   db().prepare('INSERT INTO purchases (purchase_id, mc_username, mc_uuid, items, amount, payment_method, status, coupon, checkout_info, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime(\'now\'))')
-    .run(purchaseId, mc_username, mc_uuid || '', JSON.stringify(cart), amount, 'direct', 'completed', coupon_code || null, JSON.stringify(checkout_info || null), notes || '');
-
-  const topBuyer = db().prepare('SELECT * FROM top_buyers WHERE mc_username = ?').get(mc_username);
-  if (topBuyer) {
-    db().prepare('UPDATE top_buyers SET total_spent = total_spent + ? WHERE mc_username = ?').run(amount, mc_username);
-  } else {
-    const maxSlot = db().prepare('SELECT MAX(slot_order) as m FROM top_buyers').get();
-    db().prepare('INSERT INTO top_buyers (mc_username, mc_uuid, total_spent, slot_order) VALUES (?, ?, ?, ?)')
-      .run(mc_username, mc_uuid || '', amount, (maxSlot && maxSlot.m ? maxSlot.m + 1 : 1));
-  }
+    .run(purchaseId, mc_username, mc_uuid || '', JSON.stringify(cart), amount, 'direct', 'pending', coupon_code || null, JSON.stringify(checkout_info || null), notes || '');
 
   res.json({ success: true, message: 'Request submitted successfully', purchaseId });
 });
