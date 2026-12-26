@@ -50,6 +50,10 @@ async function start() {
     const cfg = k => require('./db').getDb().prepare('SELECT value FROM config WHERE key = ?').get(k)?.value;
     const A = '/' + (process.env.ADMIN_PATH || 'admin').replace(/[^\w-]/g, '');
     const open = req.session.admin || req.path === A || req.path.startsWith(A + '/') || /^\/(api\/(admin|plugin)|assets|uploads|stuff)\//.test(req.path);
+    if (cfg('maintenance_mode') === 'true' && req.session.admin && req.path === '/') {
+      const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+      return res.send(html.replace('</body>', '<div style="position:fixed;bottom:0;left:0;right:0;background:#b91c1c;color:#fff;text-align:center;padding:8px;z-index:100001">Maintenance ON: ye store sirf aapko (admin) dikh raha hai</div></body>'));
+    }
     if (open || cfg('maintenance_mode') !== 'true') return next();
     const msg = String(cfg('maintenance_message') || 'Store is under maintenance.').replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';');
     res.status(503).send('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="background:#0b0d18;color:#fff;font-family:sans-serif;text-align:center;padding:20vh 16px"><h2>' + msg + '</h2>');
