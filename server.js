@@ -27,6 +27,7 @@ app.use(session({
 async function start() {
   await initDB();
   init();
+  const d = require('./db').getDb(); if (!d.prepare('SELECT id FROM servers').get()) d.prepare('INSERT INTO servers (name, store_url) VALUES (?, ?)').run('Lifesteal', '');
   const hx = require('./routes/hx'); hx.start(); app.use(hx.router);
 
   const uploadsDir = path.join(__dirname, 'uploads');
@@ -44,6 +45,15 @@ async function start() {
   const storeRoutes = require('./routes/store');
   const paymentRoutes = require('./routes/payment');
   const adminRoutes = require('./routes/admin');
+
+  app.use((req, res, next) => {
+    const cfg = k => require('./db').getDb().prepare('SELECT value FROM config WHERE key = ?').get(k)?.value;
+    const A = '/' + (process.env.ADMIN_PATH || 'admin').replace(/[^\w-]/g, '');
+    const open = req.session.admin || req.path === A || req.path.startsWith(A + '/') || /^\/(api\/(admin|plugin)|assets|uploads|stuff)\//.test(req.path);
+    if (open || cfg('maintenance_mode') !== 'true') return next();
+    const msg = String(cfg('maintenance_message') || 'Store is under maintenance.').replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';');
+    res.status(503).send('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="background:#0b0d18;color:#fff;font-family:sans-serif;text-align:center;padding:20vh 16px"><h2>' + msg + '</h2>');
+  });
 
   app.use('/api/store', storeRoutes);
   app.use('/api/payment', paymentRoutes);
@@ -73,7 +83,7 @@ async function start() {
   const A = '/' + (process.env.ADMIN_PATH || 'admin').replace(/[^\w-]/g, '');
   const page = f => (req, res) => res.type('html').send(fs.readFileSync(path.join(__dirname, 'admin', f), 'utf8').replace(/(['"`])\/admin(?=['"`\/?])/g, '$1' + A));
   app.get(A + '/login', page('login.html'));
-  app.get(A, page('index.html'));
+  app.get(A, (req, res, next) => req.session.admin ? next() : res.redirect(A + '/login'), page('index.html'));
   // never serve source, database or the admin folder as static files
   app.use((req, res, next) => /^\/+(admin|routes|node_modules)(\/|$)|\.(js|db|json|yaml|md)$|\/\./i.test(decodeURIComponent(req.path)) && !req.path.startsWith('/assets/') ? res.sendStatus(404) : next());
 

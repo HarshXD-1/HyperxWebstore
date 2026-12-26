@@ -119,6 +119,7 @@ tr:hover td{background:rgba(255,255,255,0.02)}
 .sidebar-toggle{display:none;position:fixed;top:14px;left:14px;z-index:101;background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:10px 12px;color:var(--text);font-size:16px;cursor:pointer}
 @media(max-width:768px){.sidebar{transform:translateX(-100%)}.sidebar.open{transform:translateX(0)}.sidebar-toggle{display:block}.main{margin-left:0;padding:20px 16px;padding-top:60px}}
 </style>
+<style>.india-stripe{display:none!important}</style>
 </head>
 <body>
 <button class="sidebar-toggle" onclick="document.querySelector('.sidebar').classList.toggle('open')"><i class="fa-solid fa-bars"></i></button>
@@ -551,6 +552,7 @@ function openProductModal(id){
 function saveProduct(){
   const id=document.getElementById('mpId').value;
   const data={
+server_id:Number(getV('mcServer'))||null,
     name:document.getElementById('mpName').value.trim(),
     description:document.getElementById('mpDesc').value.trim(),
     price:parseFloat(document.getElementById('mpPrice').value)||0,
@@ -603,6 +605,7 @@ function openCategoryModal(id){
     <div class="modal-header"><h3>${c?'Edit':'Add'} Category</h3><button class="modal-close" onclick="closeModal()"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="modal-body">
       <input type="hidden" id="mcId" value="${c?c.id:''}" />
+<div class="form-group"><label class="form-label">Gamemode</label><select class="form-input" id="mcServer">${(storeData.servers||[]).map(s=>`<option value="${s.id}" ${c&&c.server_id==s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
       <div class="form-group"><label class="form-label">Category Name</label><input class="form-input" id="mcName" value="${c?esc(c.name):''}" /></div>
       <div class="form-group"><label class="form-label">Description</label><input class="form-input" id="mcDesc" value="${c?esc(c.description||''):''}" /></div>
       <div class="form-group"><label class="form-label">Icon URL</label><input class="form-input" id="mcIcon" value="${c?esc(c.icon||''):''}" placeholder="https://..." /></div>
@@ -934,9 +937,10 @@ function saveTopBuyer(){
 function deleteTopBuyer(idx){if(!confirm('Remove buyer?'))return;const b=storeData.topBuyers[idx];if(b&&b.id)apiFetch('/api/admin/top-buyers/'+b.id,{method:'DELETE'}).catch(()=>{});storeData.topBuyers.splice(idx,1);saveData('topBuyers');renderTopBuyers();toast('Buyer removed!');}
 
 // SAVE FUNCTIONS FOR SETTINGS PAGES
-function saveConfig(){saveData('config');apiFetch('/api/admin/config',{method:'PUT',body:JSON.stringify(storeData.config)}).catch(()=>{});}
+function saveConfig(){saveData('config');apiFetch('/api/admin/config',{method:'PUT',body:JSON.stringify(storeData.config)}).then(d=>{if(!d||!d.success)toast('Server pe save NAHI hua','error');}).catch(()=>toast('Server pe save NAHI hua','error'));}
 function saveBannerSettings(){
   storeData.config.banner_enabled=getCb('bannerEnabled')?'true':'false';
+if(!getCb('bannerEnabled'))toast('Banner band hai: Enable tick karo','error');
   storeData.config.banner_pill=getV('bannerPill');
   storeData.config.banner_highlight=getV('bannerHighlight');
   storeData.config.banner_text=getV('bannerText');
