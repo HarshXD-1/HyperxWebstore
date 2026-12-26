@@ -7,6 +7,7 @@ let _db = null;
 
 function save() {
   if (!_db) return;
+  if (global.hxTx) return;
   const data = _db.export();
   fs.writeFileSync(DB_PATH, Buffer.from(data));
 }
@@ -70,13 +71,17 @@ const wrappedDb = {
   exec,
   transaction(fn) {
     return function (...args) {
+        global.hxTx = true;
       _db.run('BEGIN TRANSACTION');
       try {
         const result = fn(...args);
         _db.run('COMMIT');
+        global.hxTx = false;
+        save();
         save();
         return result;
       } catch (e) {
+        global.hxTx = false;
         _db.run('ROLLBACK');
         throw e;
       }

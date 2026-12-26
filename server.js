@@ -66,13 +66,16 @@ async function start() {
   });
 
   app.get('/api/admin/heartbeat', (req, res) => {
-    res.json({ success: true, online: true, players: Math.floor(Math.random() * 20) + 5, tps: 18 + Math.random() * 2 });
+    res.json({ success: true, online: false });
   });
 
   // Clean URL fallback routing (must be BEFORE static middleware)
-  app.get('/admin/login', (req, res) => res.sendFile(path.join(__dirname, 'admin', 'login.html')));
-  app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
-  app.get('/admin/', (req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
+  const A = '/' + (process.env.ADMIN_PATH || 'admin').replace(/[^\w-]/g, '');
+  const page = f => (req, res) => res.type('html').send(fs.readFileSync(path.join(__dirname, 'admin', f), 'utf8').replace(/(['"`])\/admin(?=['"`\/?])/g, '$1' + A));
+  app.get(A + '/login', page('login.html'));
+  app.get(A, page('index.html'));
+  // never serve source, database or the admin folder as static files
+  app.use((req, res, next) => /^\/+(admin|routes|node_modules)(\/|$)|\.(js|db|json|yaml|md)$|\/\./i.test(decodeURIComponent(req.path)) && !req.path.startsWith('/assets/') ? res.sendStatus(404) : next());
 
   // Static files with index fallback
   app.use(express.static(__dirname, { index: 'index.html', extensions: ['html'] }));
