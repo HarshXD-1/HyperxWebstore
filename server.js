@@ -1,0 +1,98 @@
+const express = require('express');
+const session = require('express-session');
+const path = require('path');
+const fs = require('fs');
+const { initDB, init, seed } = require('./db');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+for (const k of ['ADMIN_PASSWORD','SESSION_SECRET','PAIRING_CODE']) if (!process.env[k]) throw new Error('Set env '+k);
+
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+app.set('trust proxy', 1);
+app.use(session({
+  secret: process.env.SESSION_SECRET ,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    maxAge: 24 * 60 * 60 * 1000,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
+  }
+}));
+
+async function start() {
+  await initDB();
+  init();
+  const hx = require('./routes/hx'); hx.start(); app.use(hx.router);
+
+  const uploadsDir = path.join(__dirname, 'uploads');
+  if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
+
+  const assetsImgDir = path.join(__dirname, 'assets', 'img');
+
+  // /stuff/* aliases to assets/img/* (for checkout, terms, privacy, refund pages)
+  app.use('/stuff', express.static(assetsImgDir));
+
+  // /uploads/* serves from uploads/ first, falls back to assets/img/ for seed data images
+  app.use('/uploads', express.static(uploadsDir));
+  app.use('/uploads', express.static(assetsImgDir));
+
+  const storeRoutes = require('./routes/store');
+  const paymentRoutes = require('./routes/payment');
+  const adminRoutes = require('./routes/admin');
+
+  app.use('/api/store', storeRoutes);
+  app.use('/api/payment', paymentRoutes);
+  app.use('/api/admin', adminRoutes);
+
+  app.post('/api/player/lookup', async (req, res) => {
+    const { username, edition } = req.body;
+    if (!username || username.trim().length < 2) return res.json({ success: false, message: 'Username is required' });
+    const cleanName = username.trim();
+    try {
+      const mcRes = await fetch(`https://api.mojang.com/users/profiles/minecraft/${encodeURIComponent(cleanName)}`);
+      if (mcRes.ok) {
+        const data = await mcRes.json();
+        const uuid = data.id.replace(/-/g, '');
+        const formattedUuid = `${uuid.slice(0,8)}-${uuid.slice(8,12)}-${uuid.slice(12,16)}-${uuid.slice(16,20)}-${uuid.slice(20)}`;
+        return res.json({ success: true, username: data.name, uuid: formattedUuid, avatarUrl: `https://mc-heads.net/avatar/${uuid}/64`, bodyUrl: `https://mc-heads.net/body/${uuid}/100`, edition: edition || 'java', cracked: false, verified: true });
+      }
+      return res.json({ success: true, username: cleanName, uuid: '00000000-0000-0000-0000-000000000000', avatarUrl: `https://mc-heads.net/avatar/steve/64`, bodyUrl: `https://mc-heads.net/body/steve/100`, edition: edition || 'java', cracked: true, verified: false });
+    } catch { return res.json({ success: false, message: 'Failed to look up player' }); }
+  });
+
+  app.get('/api/admin/heartbeat', (req, res) => {
+    res.json({ success: true, online: true, players: Math.floor(Math.random() * 20) + 5, tps: 18 + Math.random() * 2 });
+  });
+
+  // Clean URL fallback routing (must be BEFORE static middleware)
+  app.get('/admin/login', (req, res) => res.sendFile(path.join(__dirname, 'admin', 'login.html')));
+  app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
+  app.get('/admin/', (req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
+
+  // Static files with index fallback
+  app.use(express.static(__dirname, { index: 'index.html', extensions: ['html'] }));
+
+  // SPA fallback — if no file matched, serve the closest index.html
+  app.get('*', (req, res) => {
+    const urlPath = req.path.replace(/\/+$/, '') || '/';
+    const candidate = path.join(__dirname, urlPath, 'index.html');
+    if (fs.existsSync(candidate)) return res.sendFile(candidate);
+    res.sendFile(path.join(__dirname, 'index.html'));
+  });
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n  HyperxWebstore Store running at http://localhost:${PORT}\n`);
+    console.log(`  Store:       http://localhost:${PORT}`);
+    console.log(`  Admin Login: http://localhost:${PORT}/admin/login`);
+    console.log(`  Staff:       http://localhost:${PORT}/staff`);
+    console.log(`  Vote:        http://localhost:${PORT}/vote`);
+    console.log(`  Checkout:    http://localhost:${PORT}/checkout\n`);
+  });
+}
+
+start().catch(err => { console.error('Failed to start:', err); process.exit(1); });
