@@ -32,6 +32,8 @@ router.get('/perks', (req, res) => {
   perks.forEach(p => {
     try { p.commands = JSON.parse(p.commands || '[]'); } catch { p.commands = []; }
     try { p.quantities = JSON.parse(p.quantities || '[]'); } catch { p.quantities = []; }
+    if (!Array.isArray(p.commands)) p.commands = String(p.commands || '').split('\n').filter(Boolean);
+    if (!Array.isArray(p.quantities)) p.quantities = [];
   });
   res.json({ success: true, perks });
 });

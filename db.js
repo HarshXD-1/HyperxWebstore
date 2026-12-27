@@ -10,6 +10,7 @@ function save() {
   if (global.hxTx) return;
   const data = _db.export();
   fs.writeFileSync(DB_PATH, Buffer.from(data));
+  require('./persist').backup(Buffer.from(data));
 }
 
 const handler = {
@@ -92,6 +93,7 @@ const wrappedDb = {
 };
 
 async function initDB() {
+  await require('./persist').restore(DB_PATH);
   const SQL = await initSqlJs();
   if (fs.existsSync(DB_PATH)) {
     const buf = fs.readFileSync(DB_PATH);

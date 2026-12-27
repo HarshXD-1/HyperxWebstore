@@ -11,15 +11,17 @@ const f=window.fetch;window.fetch=(...a)=>{pending++;return f(...a).then(async r
 async function extras(){const get=u=>f(u).then(r=>r.json());const hero=document.getElementById('heroLogoImg');
  if(hero){const c=(await get('/api/store/config')).config;if(c.store_logo){hero.src=c.store_logo;hero.style.display='';}}
  const pill=document.getElementById('serverOnlinePill');if(pill){const h=await get('/api/admin/heartbeat');if(h.online){pill.style.setProperty('display','inline-flex','important');pill.textContent=h.players+' Playing | TPS '+h.tps.toFixed(1);}}
- const nav=document.querySelector('.nav-item[data-page="checkout"]');if(nav&&!document.getElementById('hxp')){const a=document.createElement('a');a.id='hxp';a.className='nav-item';a.href=location.pathname.replace(/\/$/,'')+'/payments';a.textContent='💳 Payments (FamPay / QR)';nav.before(a);}}
+}
 // admin: drop stale browser copies, and reload real server data after every change
 if(document.currentScript&&!/\/(payments|votes)$/.test(location.pathname))Object.keys(localStorage).filter(k=>k.startsWith('xss_admin_')&&!k.includes('auth')).forEach(k=>localStorage.removeItem(k));
 function syncAdmin(){if(typeof window.loadFromAPI!=='function')return;const api=window.apiFetch;window.apiFetch=async(u,o={})=>{const d=await api(u,o);if(o.method&&o.method!=='GET'&&!u.includes('logout')){if(!d.success)alert(d.message||'Save failed');setTimeout(window.loadFromAPI,300);}return d;};
- const nav=document.querySelector('.nav-item[data-page="checkout"]');if(nav){const a=document.createElement('a');a.className='nav-item';a.href=location.pathname.replace(/\/$/,'')+'/votes';a.textContent='🗳️ Vote Links';nav.before(a);}}
-window.addEventListener('load',()=>{syncAdmin();extras().catch(()=>{});});
+}
+async function sectionButtons(){const vote=document.querySelector('a.nav-btn[href="/vote"]');if(!vote)return;const d=await (await fetch('/api/store/sections')).json();
+ d.sections.forEach((t,i)=>{const a=vote.cloneNode(false);a.href='/s/'+i;a.textContent=t;vote.before(a);});}
+window.addEventListener('load',()=>{sectionButtons().catch(()=>{});syncAdmin();extras().catch(()=>{});});
 setTimeout(show,6000);
-function fixIp(){const ip=document.getElementById('navServerIp'),none=!ip||/hyperxstore/i.test(ip.textContent);
- document.querySelectorAll('.server-ip-badge,.footer-server-ip').forEach(e=>e.style.display=none?'none':'');}
+function fixIp(){const badge=document.getElementById('serverIpBadge'),menu=document.getElementById('serverDropdown');
+ if(badge&&menu){const box=menu.parentElement;box.after(badge);badge.style.cssText='position:static;display:inline-flex;margin:0 8px;transform:none;vertical-align:middle';box.style.display='inline-block';}}
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG'&&/hyperxstore\.png/.test(e.target.src))e.target.style.display='none';},true);
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');
  if(a&&a.origin===location.origin&&a.pathname.endsWith('/index.html')){e.preventDefault();location.href=a.pathname.slice(0,-10)||'/';}},true);

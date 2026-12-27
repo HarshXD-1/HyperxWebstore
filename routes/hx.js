@@ -26,7 +26,9 @@ r.get('/api/plugin/queue',plug,(req,res)=>{server={seen:Date.now(),players:+req.
    for(let n=0;n<Math.min(+i.quantity||1,64);n++)for(const c of [].concat(list)){const t=String(c.command||c).trim().replace(/^\//,'').replace(/\{(player|username)\}|%player%/g,o.mc_username);if(t)commands.push(t);}}
   return{id:o.purchase_id,commands};}).filter(o=>o.commands.length));});
 r.post('/api/plugin/done',plug,(req,res)=>{q('INSERT OR IGNORE INTO hx_done VALUES(?)',String(req.query.id));res.sendStatus(200);});
-const page=b=>'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/assets/hx.js"></script><style>body{background:#0b0d18;color:#f0f4ff;font-family:system-ui;max-width:460px;margin:auto;padding:16px}.c{background:#151827;border:1px solid #2a2f45;border-radius:14px;padding:14px;margin:12px 0}input,select,button{box-sizing:border-box;width:100%;padding:11px;margin:5px 0;border-radius:10px;border:1px solid #2a2f45;background:#0f1220;color:#fff;font:inherit}input[type=checkbox]{width:auto}button{background:linear-gradient(135deg,#ff8c00,#ff4500);border:0;font-weight:700}img{max-width:100%;border-radius:10px}</style>'+b;
+const page=b=>{const a=require('fs').readFileSync(require('path').join(__dirname,'../admin/index.html'),'utf8');
+ const head=(a.match(/<link[^>]+stylesheet[^>]*>|<style>[\s\S]*?<\/style>/g)||[]).join('');
+ return'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+head+'<style>body{display:block;padding:12px;overflow:auto;max-width:640px}.c{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:16px;margin:12px 0}img{max-width:220px;display:block}</style><body>'+b.replace(/<(input(?![^>]*checkbox)|select|textarea)/g,'<$1 class="form-input"').replace(/<button/g,'<button class="btn btn-primary"');};
 const script=`<script>const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const read=(f,cb)=>{if(!f)return;const r=new FileReader();r.onload=()=>cb(r.result);r.readAsDataURL(f)};</script>`;
 r.get('/pay',(req,res)=>{const o=one("SELECT * FROM purchases WHERE purchase_id=? AND status='pending'",String(req.query.id||''));if(!o)return res.send(page('<h2>Order not found</h2>'));
  const m=[['fampay','FamPay (auto verify)'],['manual','QR + screenshot (staff verify)']].filter(x=>set(x[0])==='1');
@@ -48,8 +50,12 @@ async function fampay(){if(set('fampay')!=='1')return;const wait=all("SELECT h.p
  }finally{lock.release();await c.logout();}}
 r.post(A+'/image',adm,(req,res)=>{const d=String(req.body.data);if(!/^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(d))return res.sendStatus(400);const id=crypto.randomBytes(8).toString('hex');q('INSERT INTO hx_img VALUES(?,?)',id,d);res.json({url:'/img/'+id});});
 r.get('/img/:id',(req,res)=>{const x=one('SELECT data FROM hx_img WHERE id=?',req.params.id);if(!x)return res.sendStatus(404);const[h,b]=x.data.split(',');res.type(h.slice(5,h.indexOf(';'))).send(Buffer.from(b,'base64'));});
-const votes=()=>set('votes').split('\n').map(l=>{const[name,link]=l.split('|').map(x=>(x||'').trim());return{name,link};}).filter(v=>v.name&&/^https?:\/\//.test(v.link));
+const links=t=>t.split('\n').map(l=>{const[name,link]=l.split('|').map(x=>(x||'').trim());return{name,link};}).filter(v=>v.name&&/^https?:\/\//.test(v.link));
+const votes=()=>links(set('votes'));
+const sections=()=>set('sections').split(/^#/m).slice(1).map(b=>{const[title,...rest]=b.split('\n');return{title:title.trim(),items:links(rest.join('\n'))};}).filter(x=>x.title);
+r.get('/api/store/sections',(req,res)=>res.json({success:true,sections:sections().map(x=>x.title)}));
+r.get('/s/:n',(req,res)=>{const x=sections()[+req.params.n];if(!x)return res.redirect('/');res.send(page(`<p><a href="/">← Back to store</a></p><h2>${esc(x.title)}</h2>${x.items.map(v=>`<div class="c"><a href="${esc(v.link)}" target="_blank" rel="noopener">${esc(v.name)}</a></div>`).join('')}`));});
 r.get('/api/store/votes',(req,res)=>res.json({success:true,votes:votes()}));
-r.get(A+'/votes',adm,(req,res)=>res.send(page(`<h2>Vote links</h2><div class="c">One per line: Name | https://link<textarea id="t" rows="8" style="width:100%">${esc(set('votes'))}</textarea><button id="s">Save</button></div>${script}<script>s.onclick=async()=>alert((await post(location.pathname,{votes:t.value})).ok?'Saved':'Failed')</script>`)));
-r.post(A+'/votes',adm,(req,res)=>{put('votes',String(req.body.votes||''));res.send('ok');});
+r.get(A+'/votes',adm,(req,res)=>res.send(page(`<div class="c">Vote links, one per line: Name | https://link<textarea id="t" rows="6">${esc(set('votes'))}</textarea></div><div class="c">Custom sections. Start each with #Title, then lines of Name | https://link<textarea id="x" rows="8">${esc(set('sections'))}</textarea></div><button id="s">Save</button>${script}<script>s.onclick=async()=>alert((await post(location.pathname,{votes:t.value,sections:x.value})).ok?'Saved':'Failed')</script>`)));
+r.post(A+'/votes',adm,(req,res)=>{put('votes',String(req.body.votes||''));put('sections',String(req.body.sections||''));res.send('ok');});
 module.exports={router:r,start};

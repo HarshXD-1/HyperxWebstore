@@ -544,7 +544,7 @@ if (!localStorage.getItem('xss_player')) { openPlayerModal(); const close = clos
                     card.className = `cat-card ${g}`;
                     card.dataset.cat = c.id;
 
-                    const isImg = c.icon && c.icon.startsWith('/');
+                    const isImg = c.icon && /^(\/|https?:|data:image)/.test(c.icon);
                     const iconHtml = isImg
                         ? `<img src="${esc(c.icon)}" />`
                         : `${esc(c.icon || CAT_ICONS[i % CAT_ICONS.length])}`;

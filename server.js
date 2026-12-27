@@ -6,7 +6,10 @@ const { initDB, init, seed } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-for (const k of ['ADMIN_PASSWORD','SESSION_SECRET','PAIRING_CODE']) if (!process.env[k]) throw new Error('Set env '+k);
+if (!process.env.ADMIN_PASSWORD) throw new Error('Set env ADMIN_PASSWORD');
+if (process.env.RENDER) process.env.NODE_ENV = process.env.NODE_ENV || 'production';
+// unique per deployment and stable across restarts
+for (const k of ['SESSION_SECRET', 'PAIRING_CODE']) if (!process.env[k]) process.env[k] = require('crypto').scryptSync(process.env.ADMIN_PASSWORD, k + (process.env.RENDER_SERVICE_ID || require('os').hostname()), 24).toString('hex');
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -85,7 +88,9 @@ async function start() {
 
   // Clean URL fallback routing (must be BEFORE static middleware)
   const A = '/' + (process.env.ADMIN_PATH || 'admin').replace(/[^\w-]/g, '');
-  const page = f => (req, res) => res.type('html').send(fs.readFileSync(path.join(__dirname, 'admin', f), 'utf8').replace(/(['"`])\/admin(?=['"`\/?])/g, '$1' + A));
+  const page = f => (req, res) => res.type('html').send(fs.readFileSync(path.join(__dirname, 'admin', f), 'utf8').replace(/(['"`])\/admin(?=['"`\/?])/g, '$1' + A)
+    .replace(/<div class="nav-item" data-page="checkout">/, m => ['payments|💳 Payments', 'votes|🗳️ Votes & Sections'].map(x => x.split('|')).map(([id, t]) => `<div class="nav-item" data-page="${id}">${t}</div>`).join('') + m)
+    .replace(/<div[^>]*id="page-checkout"/, m => ['payments', 'votes'].map(id => m.replace('page-checkout', 'page-' + id).replace(' active', '') + `><iframe src="${A}/${id}" style="width:100%;height:80vh;border:0"></iframe></div>`).join('') + m));
   app.get(A + '/login', page('login.html'));
   app.get(A, (req, res, next) => req.session.admin ? next() : res.redirect(A + '/login'), page('index.html'));
   // never serve source, database or the admin folder as static files
