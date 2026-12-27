@@ -554,7 +554,6 @@ function openProductModal(id){
 function saveProduct(){
   const id=document.getElementById('mpId').value;
   const data={
-server_id:Number(getV('mcServer'))||null,
     name:document.getElementById('mpName').value.trim(),
     description:document.getElementById('mpDesc').value.trim(),
     price:parseFloat(document.getElementById('mpPrice').value)||0,
@@ -622,6 +621,7 @@ function openCategoryModal(id){
 function saveCategory(){
   const id=document.getElementById('mcId').value;
   const data={
+server_id:Number(getV('mcServer'))||null,
     name:document.getElementById('mcName').value.trim(),
     description:document.getElementById('mcDesc').value.trim(),
     icon:document.getElementById('mcIcon').value.trim(),

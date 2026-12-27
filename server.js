@@ -52,7 +52,7 @@ async function start() {
     const open = req.session.admin || req.path === A || req.path.startsWith(A + '/') || /^\/(api\/(admin|plugin)|assets|uploads|stuff)\//.test(req.path);
     if (cfg('maintenance_mode') === 'true' && req.session.admin && req.path === '/') {
       const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-      return res.send(html.replace('</body>', '<div style="position:fixed;bottom:0;left:0;right:0;background:#b91c1c;color:#fff;text-align:center;padding:8px;z-index:100001">Maintenance ON: ye store sirf aapko (admin) dikh raha hai</div></body>'));
+      return res.send(html.replace('</body>', '<div style="position:fixed;bottom:0;left:0;right:0;background:#b91c1c;color:#fff;text-align:center;padding:8px;z-index:100001">Maintenance ON: only you (the admin) can see the store</div></body>'));
     }
     if (open || cfg('maintenance_mode') !== 'true') return next();
     const msg = String(cfg('maintenance_message') || 'Store is under maintenance.').replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';');
