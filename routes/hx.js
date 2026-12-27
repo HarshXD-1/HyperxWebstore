@@ -50,12 +50,59 @@ async function fampay(){if(set('fampay')!=='1')return;const wait=all("SELECT h.p
  }finally{lock.release();await c.logout();}}
 r.post(A+'/image',adm,(req,res)=>{const d=String(req.body.data);if(!/^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(d))return res.sendStatus(400);const id=crypto.randomBytes(8).toString('hex');q('INSERT INTO hx_img VALUES(?,?)',id,d);res.json({url:'/img/'+id});});
 r.get('/img/:id',(req,res)=>{const x=one('SELECT data FROM hx_img WHERE id=?',req.params.id);if(!x)return res.sendStatus(404);const[h,b]=x.data.split(',');res.type(h.slice(5,h.indexOf(';'))).send(Buffer.from(b,'base64'));});
-const links=t=>t.split('\n').map(l=>{const[name,link]=l.split('|').map(x=>(x||'').trim());return{name,link};}).filter(v=>v.name&&/^https?:\/\//.test(v.link));
-const votes=()=>links(set('votes'));
-const sections=()=>set('sections').split(/^#/m).slice(1).map(b=>{const[title,...rest]=b.split('\n');return{title:title.trim(),items:links(rest.join('\n'))};}).filter(x=>x.title);
-r.get('/api/store/sections',(req,res)=>res.json({success:true,sections:sections().map(x=>x.title)}));
-r.get('/s/:n',(req,res)=>{const x=sections()[+req.params.n];if(!x)return res.redirect('/');res.send(page(`<p><a href="/">← Back to store</a></p><h2>${esc(x.title)}</h2>${x.items.map(v=>`<div class="c"><a href="${esc(v.link)}" target="_blank" rel="noopener">${esc(v.name)}</a></div>`).join('')}`));});
-r.get('/api/store/votes',(req,res)=>res.json({success:true,votes:votes()}));
-r.get(A+'/votes',adm,(req,res)=>res.send(page(`<div class="c">Vote links, one per line: Name | https://link<textarea id="t" rows="6">${esc(set('votes'))}</textarea></div><div class="c">Custom sections. Start each with #Title, then lines of Name | https://link<textarea id="x" rows="8">${esc(set('sections'))}</textarea></div><button id="s">Save</button>${script}<script>s.onclick=async()=>alert((await post(location.pathname,{votes:t.value,sections:x.value})).ok?'Saved':'Failed')</script>`)));
-r.post(A+'/votes',adm,(req,res)=>{put('votes',String(req.body.votes||''));put('sections',String(req.body.sections||''));res.send('ok');});
+const links=t=>String(t||'').split('\n').map(l=>{const[name,link]=l.split('|').map(x=>(x||'').trim());return{name,link};}).filter(v=>v.name&&/^https?:\/\//.test(v.link));
+const pages=()=>{try{const p=JSON.parse(set('pages'));if(Array.isArray(p))return p;}catch{}
+ return[{id:'vote',title:'Vote',text:'',links:set('votes')},{id:'staff',title:'Staff',text:'',links:''},...set('sections').split(/^#/m).slice(1).map((b,i)=>{const[t,...l]=b.split('\n');return{id:'p'+i,title:t.trim(),text:'',links:l.join('\n')};})];};
+const href=p=>p.id==='vote'||p.id==='staff'?'/'+p.id:'/s/'+p.id;
+r.get('/api/store/pages',(req,res)=>res.json({success:true,pages:pages().filter(p=>!p.hidden).map(p=>({title:p.title,href:href(p),color:hex(p.color)?p.color:''}))}));
+r.get('/api/store/votes',(req,res)=>res.json({success:true,votes:links(pages().find(p=>p.id==='vote')?.links)}));
+r.get(['/vote','/staff'],(req,res,next)=>pages().some(p=>!p.hidden&&'/'+p.id===req.path.replace(/\/$/,''))?next():res.redirect('/'));
+r.get('/s/:id',(req,res)=>{const p=pages().find(p=>p.id===req.params.id&&!p.hidden);if(!p)return res.redirect('/');
+ res.send(page(`<p><a href="/">← Back to store</a></p><h2>${esc(p.title)}</h2>${p.text?`<div class="c" style="white-space:pre-wrap">${esc(p.text)}</div>`:''}${links(p.links).map(v=>`<div class="c"><a href="${esc(v.link)}" target="_blank" rel="noopener">${esc(v.name)}</a></div>`).join('')}`));});
+r.get(A+'/pages',adm,(req,res)=>res.send(page(`<div id="list"></div><button id="add">+ Add page</button><button id="s">Save</button>${script}<script>
+let P=${JSON.stringify(pages()).replace(/</g,'\\u003c')};
+const el=(t,p)=>Object.assign(document.createElement(t),p);
+function draw(){list.replaceChildren(...P.map((p,i)=>{const box=el('div',{className:'c'});
+ const field=(k,label,tag)=>box.append(el('div',{textContent:label}),el(tag,{className:'form-input',value:p[k]||'',rows:4,oninput:e=>p[k]=e.target.value}));
+ const btn=(t,fn)=>box.append(el('button',{className:'btn btn-primary',textContent:t,onclick:()=>{fn();draw()}}));
+ field('title','Title','input');
+ if(p.id==='staff')box.append(el('p',{textContent:'Staff members are edited in the Staff tab.'}));
+ else{if(p.id!=='vote')field('text','Page text','textarea');field('links','Links, one per line: Name | https://link','textarea');}
+ box.append(el('div',{textContent:'Button color'}),el('input',{type:'color',value:p.color||(p.id==='staff'?'#8b5cf6':'#be123c'),oninput:e=>p.color=e.target.value}));
+ btn(p.hidden?'Show':'Hide',()=>p.hidden=!p.hidden);
+ btn('↑',()=>{if(i)[P[i-1],P[i]]=[P[i],P[i-1]]});btn('↓',()=>{if(i<P.length-1)[P[i+1],P[i]]=[P[i],P[i+1]]});
+ btn('Delete',()=>{if(confirm('Delete this page?'))P.splice(i,1)});return box;}));}
+add.onclick=()=>{P.push({id:'p'+Date.now(),title:'New page',text:'',links:''});draw()};
+s.onclick=async()=>alert((await post(location.pathname,{pages:P})).ok?'Saved':'Save failed');draw();
+</script>`)));
+r.post(A+'/pages',adm,(req,res)=>{if(!Array.isArray(req.body.pages))return res.sendStatus(400);put('pages',JSON.stringify(req.body.pages));res.send('ok');});
+const theme=()=>{try{return JSON.parse(set('theme'))||{}}catch{return{}}};
+const hex=v=>/^#[0-9a-f]{6}$/i.test(v);
+r.get('/api/store/theme',(req,res)=>res.json({success:true,...theme()}));
+const FIELDS=[['bg','Page background','#1b1a1b'],['bg2','Secondary background','#232327'],['card','Cards','#2a2a2e'],['card2','Card highlights','#303036'],['accent','Accent','#6366f1'],['text','Text','#ffffff'],['muted','Muted text','#9a9aaa'],['green','Green','#3dcc6e'],['gold','Gold','#f5a623'],['catBg','All category cards','#2a2a2e'],['footer','Footer background','#151517']];
+r.get(A+'/theme',adm,(req,res)=>{const t=theme(),cats=all('SELECT name FROM categories ORDER BY sort_order,id').map(c=>c.name);
+ res.send(page(`<div id="list"></div><button id="s">Save</button><button id="x">Reset to default</button>${script}<script>
+const F=${JSON.stringify(FIELDS)},C=${JSON.stringify(cats).replace(/</g,'\\u003c')},T=${JSON.stringify(t).replace(/</g,'\\u003c')};T.colors=T.colors||{};T.cats=T.cats||{};
+const row=(label,obj,key,def)=>{const d=document.createElement('div');d.className='c';d.textContent=label+' ';const i=document.createElement('input');i.type='color';i.value=obj[key]||def;i.oninput=()=>obj[key]=i.value;d.append(i);list.append(d)};
+F.forEach(f=>row(f[1],T.colors,f[0],f[2]));C.forEach(n=>row('Category: '+n,T.cats,n,T.colors.catBg||'#2a2a2e'));
+const save=async b=>(await post(location.pathname,b)).ok;s.onclick=async()=>alert(await save(T)?'Saved':'Save failed');
+x.onclick=async()=>{if(confirm('Reset all colors?')&&await save({colors:{},cats:{}}))location.reload()};
+</script>`));});
+r.post(A+'/theme',adm,(req,res)=>{const clean=o=>Object.fromEntries(Object.entries(o||{}).filter(([,v])=>hex(v)));put('theme',JSON.stringify({colors:clean(req.body.colors),cats:clean(req.body.cats)}));res.send('ok');});
+const NAMES={terms:'Terms & Conditions',privacy:'Privacy Policy',refund:'Refund Policy'},DC='https://discord.gg/hyperxwebstore';
+const policies=()=>{let p={};try{p=JSON.parse(set('policies'))||{}}catch{}return{discord:p.discord||DC,items:p.items||{}};};
+const original=n=>require('fs').readFileSync(require('path').join(__dirname,'..',n,'index.html'),'utf8');
+const plain=n=>(original(n).split(/<footer/i)[0].split(/<body[^>]*>/i)[1]||'').replace(/<(script|style|nav|header)[\s\S]*?<\/\1>/gi,'').replace(/<\/(p|h\d|li|div)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').split('\n').map(l=>l.trim()).filter(Boolean).join('\n');
+r.get('/api/store/policies',(req,res)=>{const p=policies();res.json({success:true,hidden:Object.keys(NAMES).filter(n=>p.items[n]?.hidden)});});
+r.get(['/terms','/privacy','/refund'],(req,res)=>{const n=req.path.replace(/\//g,''),p=policies(),x=p.items[n]||{};if(x.hidden)return res.redirect('/');
+ if(!x.text)return res.send(original(n).replace('<head>','<head><base href="/'+n+'/">').replace(/(https?:\/\/)?discord\.gg\/[\w-]+/g,()=>esc(p.discord)).replace(/<a (?![^>]*href)(?=(?:(?!<\/a>)[\s\S])*?discord)/gi,()=>'<a href="'+esc(p.discord)+'" target="_blank" rel="noopener" '));
+ res.send(page(`<p><a href="/">← Back to store</a></p><h2>${NAMES[n]}</h2><div class="c" style="white-space:pre-wrap">${esc(x.text)}</div><p><a href="${esc(p.discord)}" target="_blank" rel="noopener">Contact us on Discord</a></p>`));});
+r.get(A+'/policies',adm,(req,res)=>{const p=policies(),data={discord:p.discord,items:{}},defs={};for(const n in NAMES){defs[n]=plain(n);data.items[n]={text:p.items[n]?.text||'',hidden:!!p.items[n]?.hidden};}
+ const json=v=>JSON.stringify(v).replace(/</g,'\\u003c');
+ res.send(page(`<div class="c">Discord link<input id="d"></div>${Object.entries(NAMES).map(([n,t])=>`<div class="c"><b>${t}</b><textarea id="t_${n}" rows="10"></textarea><label><input type="checkbox" id="h_${n}"> Remove this page</label></div>`).join('')}<button id="s">Save</button>${script}<script>
+const D=${json(data)},F=${json(defs)};d.value=D.discord;const $=i=>document.getElementById(i);
+for(const n in D.items){$('t_'+n).value=D.items[n].text||F[n];$('h_'+n).checked=D.items[n].hidden}
+s.onclick=async()=>{const items={};for(const n in D.items){const v=$('t_'+n).value.trim();items[n]={text:v===F[n]?'':v,hidden:$('h_'+n).checked}}alert((await post(location.pathname,{discord:d.value.trim(),items})).ok?'Saved':'Enter a valid https:// Discord link')};
+</script>`));});
+r.post(A+'/policies',adm,(req,res)=>{const{discord,items}=req.body;if(!/^https:\/\/\S+$/.test(discord)||!items)return res.sendStatus(400);put('policies',JSON.stringify({discord,items}));res.send('ok');});
 module.exports={router:r,start};

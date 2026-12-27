@@ -1229,7 +1229,7 @@
         function renderPlayerInfo() {
             if (player) {
                 document.getElementById('playerRow').innerHTML = `
-            <img class="player-av" src="${player.avatarUrl || 'https://mc-heads.net/avatar/Steve/50'}" onerror="this.src='https://mc-heads.net/avatar/Steve/50'"/>
+            <img class="player-av" src="${player.avatarUrl || 'https://mc-heads.net/avatar/Steve/50'}" onerror="this.onerror=null;this.src='https://mc-heads.net/avatar/Steve/50'"/>
             <div>
                 <div class="player-nm">${esc(player.username)}</div>
                 <div class="player-sub">Purchased perks will be delivered in-game immediately after payment</div>

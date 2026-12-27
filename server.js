@@ -89,8 +89,8 @@ async function start() {
   // Clean URL fallback routing (must be BEFORE static middleware)
   const A = '/' + (process.env.ADMIN_PATH || 'admin').replace(/[^\w-]/g, '');
   const page = f => (req, res) => res.type('html').send(fs.readFileSync(path.join(__dirname, 'admin', f), 'utf8').replace(/(['"`])\/admin(?=['"`\/?])/g, '$1' + A)
-    .replace(/<div class="nav-item" data-page="checkout">/, m => ['payments|💳 Payments', 'votes|🗳️ Votes & Sections'].map(x => x.split('|')).map(([id, t]) => `<div class="nav-item" data-page="${id}">${t}</div>`).join('') + m)
-    .replace(/<div[^>]*id="page-checkout"/, m => ['payments', 'votes'].map(id => m.replace('page-checkout', 'page-' + id).replace(' active', '') + `><iframe src="${A}/${id}" style="width:100%;height:80vh;border:0"></iframe></div>`).join('') + m));
+    .replace(/<div class="nav-item" data-page="checkout">/, m => ['payments|💳 Payments', 'pages|📄 Pages', 'theme|🎨 Theme', 'policies|📜 Policies'].map(x => x.split('|')).map(([id, t]) => `<div class="nav-item" data-page="${id}">${t}</div>`).join('') + m)
+    .replace(/<div[^>]*id="page-checkout"/, m => ['payments', 'pages', 'theme', 'policies'].map(id => m.replace('page-checkout', 'page-' + id).replace(' active', '') + `><iframe src="${A}/${id}" style="width:100%;height:80vh;border:0"></iframe></div>`).join('') + m));
   app.get(A + '/login', page('login.html'));
   app.get(A, (req, res, next) => req.session.admin ? next() : res.redirect(A + '/login'), page('index.html'));
   // never serve source, database or the admin folder as static files

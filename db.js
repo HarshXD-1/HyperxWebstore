@@ -9,8 +9,9 @@ function save() {
   if (!_db) return;
   if (global.hxTx) return;
   const data = _db.export();
-  fs.writeFileSync(DB_PATH, Buffer.from(data));
-  require('./persist').backup(Buffer.from(data));
+  const sealed = require('./vault').seal(Buffer.from(data));
+  fs.writeFileSync(DB_PATH, sealed);
+  require('./persist').backup(sealed);
 }
 
 const handler = {
@@ -96,7 +97,7 @@ async function initDB() {
   await require('./persist').restore(DB_PATH);
   const SQL = await initSqlJs();
   if (fs.existsSync(DB_PATH)) {
-    const buf = fs.readFileSync(DB_PATH);
+    const buf = require('./vault').open(fs.readFileSync(DB_PATH));
     _db = new SQL.Database(buf);
   } else {
     _db = new SQL.Database();
