@@ -10,8 +10,8 @@ const put=(k,v)=>{q('DELETE FROM hx_set WHERE k=?',k);q('INSERT INTO hx_set VALU
 const adm=(req,res,n)=>req.session?.admin?n():res.redirect(A+'/login');
 const plug=(req,res,n)=>req.get('X-Pair-Code')===E.PAIRING_CODE?n():res.sendStatus(401);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-let server={seen:0,players:0,tps:0};
-function start(){for(const t of ['set(k TEXT UNIQUE,v TEXT)','done(pid TEXT UNIQUE)','img(id TEXT UNIQUE,data TEXT)','pay(pid TEXT UNIQUE,utr TEXT UNIQUE,method TEXT,proof TEXT)'])q('CREATE TABLE IF NOT EXISTS hx_'+t);
+const live=new Map(); // one entry per connected Minecraft server
+function start(){for(const t of ['set(k TEXT UNIQUE,v TEXT)','done(pid TEXT UNIQUE)','sent(pid TEXT,server TEXT,UNIQUE(pid,server))','img(id TEXT UNIQUE,data TEXT)','pay(pid TEXT UNIQUE,utr TEXT UNIQUE,method TEXT,proof TEXT)'])q('CREATE TABLE IF NOT EXISTS hx_'+t);
  let busy=false;setInterval(async()=>{if(busy)return;busy=true;try{await fampay()}catch(e){console.error('FamPay:',e.message)}busy=false},45000);}
 function approve(pid){const o=one("SELECT * FROM purchases WHERE purchase_id=? AND status='pending'",pid);if(!o)return;
  q("UPDATE purchases SET status='completed' WHERE purchase_id=?",pid);
@@ -19,13 +19,21 @@ function approve(pid){const o=one("SELECT * FROM purchases WHERE purchase_id=? A
  else q('INSERT INTO top_buyers (mc_username,mc_uuid,total_spent,slot_order) VALUES (?,?,?,?)',o.mc_username,o.mc_uuid,o.amount,(one('SELECT MAX(slot_order) AS m FROM top_buyers')?.m||0)+1);}
 // these two marked orders paid without any proof
 r.all(['/api/payment/verify','/api/payment/callback'],(req,res)=>res.sendStatus(410));
-r.get('/api/admin/heartbeat',(req,res)=>res.json({success:true,online:Date.now()-server.seen<90000,players:server.players,tps:server.tps}));
-r.get('/api/plugin/queue',plug,(req,res)=>{server={seen:Date.now(),players:+req.get('X-Players')||0,tps:+req.get('X-TPS')||0};
- res.json(all("SELECT * FROM purchases WHERE status='completed' AND purchase_id NOT IN (SELECT pid FROM hx_done)").filter(o=>/^\.?\w{1,16}$/.test(o.mc_username)).map(o=>{let commands=[];
-  for(const i of JSON.parse(o.items||'[]')){const perk=one('SELECT commands FROM perks WHERE id=?',i.perk_id);let list=[];try{list=JSON.parse(perk?.commands||'[]')}catch{list=String(perk.commands).split('\n')}
-   for(let n=0;n<Math.min(+i.quantity||1,64);n++)for(const c of [].concat(list)){const t=String(c.command||c).trim().replace(/^\//,'').replace(/\{(player|username)\}|%player%/g,o.mc_username);if(t)commands.push(t);}}
+r.get('/api/admin/heartbeat',(req,res)=>{const on=[...live.values()].filter(x=>Date.now()-x.seen<90000);
+ res.json({success:true,online:on.length>0,players:on.reduce((n,x)=>n+x.players,0),tps:on.length?Math.min(...on.map(x=>x.tps)):0});});
+// ?server=Name limits delivery to that gamemode; no name means everything (single-server setups)
+const gamemode=req=>{const name=String(req.query.server||'').trim();if(!name)return{id:0,key:''};const s=one('SELECT id FROM servers WHERE lower(name)=lower(?)',name);return s&&{id:s.id,key:String(s.id)};};
+r.get('/api/plugin/queue',plug,(req,res)=>{const g=gamemode(req);if(!g)return res.status(404).send('Unknown server name');
+ live.set(g.key,{seen:Date.now(),players:+req.get('X-Players')||0,tps:+req.get('X-TPS')||0});
+ const first=one('SELECT MIN(id) AS id FROM servers')?.id;
+ res.json(all("SELECT * FROM purchases WHERE status='completed' AND purchase_id NOT IN (SELECT pid FROM hx_done) AND purchase_id NOT IN (SELECT pid FROM hx_sent WHERE server=?)",g.key).filter(o=>/^\.?\w{1,16}$/.test(o.mc_username)).map(o=>{const commands=[];
+  for(const i of JSON.parse(o.items||'[]')){const perk=one('SELECT p.commands,c.server_id FROM perks p LEFT JOIN categories c ON c.id=p.category_id WHERE p.id=?',i.perk_id);
+   if(!perk||(g.id&&(perk.server_id||first)!==g.id))continue;let list;try{list=JSON.parse(perk.commands||'[]')}catch{list=perk.commands}
+   if(!Array.isArray(list))list=String(list).split('\n');
+   for(let n=0;n<Math.min(+i.quantity||1,64);n++)for(const c of list){const t=String(c.command||c).trim().replace(/^\//,'').replace(/\{(player|username)\}|%player%/g,o.mc_username);if(t)commands.push(t);}}
   return{id:o.purchase_id,commands};}).filter(o=>o.commands.length));});
-r.post('/api/plugin/done',plug,(req,res)=>{q('INSERT OR IGNORE INTO hx_done VALUES(?)',String(req.query.id));res.sendStatus(200);});
+r.post('/api/plugin/done',plug,(req,res)=>{const g=gamemode(req);if(!g)return res.sendStatus(404);
+ if(g.key)q('INSERT OR IGNORE INTO hx_sent VALUES(?,?)',String(req.query.id),g.key);else q('INSERT OR IGNORE INTO hx_done VALUES(?)',String(req.query.id));res.sendStatus(200);});
 const page=b=>{const a=require('fs').readFileSync(require('path').join(__dirname,'../admin/index.html'),'utf8');
  const head=(a.match(/<link[^>]+stylesheet[^>]*>|<style>[\s\S]*?<\/style>/g)||[]).join('');
  return'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+head+'<style>body{display:block;padding:12px;overflow:auto;max-width:640px}.c{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:16px;margin:12px 0}img{max-width:220px;display:block}</style><body>'+b.replace(/<(input(?![^>]*checkbox)|select|textarea)/g,'<$1 class="form-input"').replace(/<button/g,'<button class="btn btn-primary"');};
