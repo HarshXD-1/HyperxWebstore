@@ -62,6 +62,8 @@ async function start() {
     res.status(503).send('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="background:#0b0d18;color:#fff;font-family:sans-serif;text-align:center;padding:20vh 16px"><h2>' + msg + '</h2>');
   });
 
+  app.use((req, res, next) => req.method === 'GET' && /\/index\.html$/.test(req.path) && !req.path.startsWith('/assets/')
+    ? res.redirect(301, req.originalUrl.replace(/^\/+/, '/').replace(/index\.html/, '').replace(/(.)\/(?=$|\?)/, '$1')) : next());
   app.use('/api/store', storeRoutes);
   app.use('/api/payment', paymentRoutes);
   app.use('/api/admin', adminRoutes);
@@ -90,11 +92,12 @@ async function start() {
   const A = '/' + (process.env.ADMIN_PATH || 'admin').replace(/[^\w-]/g, '');
   const page = f => (req, res) => res.type('html').send(fs.readFileSync(path.join(__dirname, 'admin', f), 'utf8').replace(/(['"`])\/admin(?=['"`\/?])/g, '$1' + A)
     .replace(/<div class="nav-item" data-page="checkout">/, m => ['payments|<i class="fa-solid fa-wallet"></i>Payments', 'pages|<i class="fa-solid fa-file-lines"></i>Pages', 'theme|<i class="fa-solid fa-palette"></i>Theme', 'policies|<i class="fa-solid fa-scale-balanced"></i>Policies'].map(x => x.split('|')).map(([id, t]) => `<div class="nav-item" data-page="${id}">${t}</div>`).join('') + m)
+    .replace(/<div[^>]*id="page-servers"[^>]*>/, m => m + `<iframe id="hxConnect" src="${A}/connect" style="width:100%;height:60vh;border:0"></iframe>`)
     .replace(/<div[^>]*id="page-checkout"/, m => ['payments', 'pages', 'theme', 'policies'].map(id => m.replace('page-checkout', 'page-' + id).replace(' active', '') + `><iframe src="${A}/${id}" style="width:100%;height:80vh;border:0"></iframe></div>`).join('') + m));
   app.get(A + '/login', page('login.html'));
   app.get(A, (req, res, next) => req.session.admin ? next() : res.redirect(A + '/login'), page('index.html'));
   // never serve source, database or the admin folder as static files
-  app.use((req, res, next) => /^\/+(admin|routes|node_modules)(\/|$)|\.(js|db|json|yaml|md)$|\/\./i.test(decodeURIComponent(req.path)) && !req.path.startsWith('/assets/') ? res.sendStatus(404) : next());
+  app.use((req, res, next) => /^\/+(admin|routes|node_modules)(\/|$)|\.(js|db|json|yaml|md)$|\/\./i.test(decodeURIComponent(req.path)) && !req.path.startsWith('/assets/') ? res.status(404).send(require('./routes/hx').notFound()) : next());
 
   // Static files with index fallback
   app.use(express.static(__dirname, { index: 'index.html', extensions: ['html'] }));
@@ -104,7 +107,7 @@ async function start() {
     const urlPath = req.path.replace(/\/+$/, '') || '/';
     const candidate = path.join(__dirname, urlPath, 'index.html');
     if (fs.existsSync(candidate)) return res.sendFile(candidate);
-    res.sendFile(path.join(__dirname, 'index.html'));
+    res.status(404).send(require('./routes/hx').notFound());
   });
 
   app.listen(PORT, '0.0.0.0', () => {

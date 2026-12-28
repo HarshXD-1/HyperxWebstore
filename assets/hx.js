@@ -1,7 +1,9 @@
 (function(){
 const root=document.documentElement,load=document.createElement('div');
 load.innerHTML='<style>#hxl{position:fixed;inset:0;z-index:2147483647;background:#0b0d18;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;color:#ffb347;font:700 13px system-ui;letter-spacing:.3em}#hxl i{width:52px;height:52px;border-radius:12px;background:linear-gradient(135deg,#ff8c00,#ff4500);animation:hxs 1s ease-in-out infinite}@keyframes hxs{50%{transform:rotate(180deg) scale(.6);border-radius:50%}}body:has(#serverDropdown.show) .server-ip-badge{visibility:hidden}</style><div id="hxl"><i></i>LOADING</div>';
-root.appendChild(load);const spin=on=>load.lastChild.style.display=on?'flex':'none';
+root.appendChild(load);
+try{const th=JSON.parse(localStorage.getItem('hx_theme')||'{}'),css=document.createElement('style');
+css.textContent=(th.bg?'#hxl{background:'+th.bg+'!important}':'')+(th.gold?'#hxl{color:'+th.gold+'!important}#hxl i{background:'+th.gold+'!important}':'');load.insertBefore(css,load.querySelector('#hxl'));}catch{}const spin=on=>load.lastChild.style.display=on?'flex':'none';
 window.addEventListener('beforeunload',()=>spin(true));window.addEventListener('pageshow',e=>{if(e.persisted)spin(false)});
 let pending=0,timer;const show=()=>{fixIp();spin(false);};
 const idle=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!pending)show();},400);};
@@ -14,13 +16,14 @@ async function extras(){const get=u=>f(u).then(r=>r.json());const hero=document.
 }
 // admin: drop stale browser copies, and reload real server data after every change
 if(document.currentScript&&!/\/(payments|votes)$/.test(location.pathname))Object.keys(localStorage).filter(k=>k.startsWith('xss_admin_')&&!k.includes('auth')).forEach(k=>localStorage.removeItem(k));
-function syncAdmin(){if(typeof window.loadFromAPI!=='function')return;const api=window.apiFetch;window.apiFetch=async(u,o={})=>{const d=await api(u,o);if(o.method&&o.method!=='GET'&&!u.includes('logout')){if(!d.success)alert(d.message||'Save failed');setTimeout(window.loadFromAPI,300);}return d;};
+function syncAdmin(){if(typeof window.loadFromAPI!=='function')return;const api=window.apiFetch;window.apiFetch=async(u,o={})=>{const d=await api(u,o);if(o.method&&o.method!=='GET'&&!u.includes('logout')){if(!d.success)alert(d.message||'Save failed');setTimeout(window.loadFromAPI,300);const fr=document.getElementById('hxConnect');if(fr)fr.src=fr.getAttribute('src');}return d;};
 }
 async function sectionButtons(){const old=[...document.querySelectorAll('a.nav-btn[href="/vote"],a.nav-btn[href="/staff"]')];if(!old.length)return;
  const d=await (await fetch('/api/store/pages')).json();
  d.pages.forEach(p=>{const a=old[0].cloneNode(false);if(p.href==='/staff')a.style.background='rgb(139,92,246)';if(p.color)a.style.background=p.color;a.href=p.href;a.textContent=p.title;old[0].before(a);});old.forEach(e=>e.remove());}
 async function applyTheme(){if(document.querySelector('.nav-item[data-page]'))return;
  const t=await (await fetch('/api/store/theme')).json(),c=t.colors||{},cats=t.cats||{};
+ localStorage.setItem('hx_theme',JSON.stringify(c));
  let css='html:root{'+Object.entries(c).filter(([k])=>k!=='catBg'&&k!=='footer').map(([k,v])=>'--'+k+':'+v).join(';')+'}';
  if(c.bg)css+='body{background:'+c.bg+'!important}';if(c.catBg)css+='.cat-card{background:'+c.catBg+'!important}';if(c.footer)css+='footer,.footer{background:'+c.footer+'!important}';
  document.head.appendChild(Object.assign(document.createElement('style'),{textContent:css}));
