@@ -601,11 +601,13 @@ function renderCategories(){
   </tr>`).join('');
 }
 function openCategoryModal(id){
+setTimeout(async()=>{const i=document.getElementById('mcColor');const c=id&&storeData.categories.find(x=>x.id===id);if(!i||!c)return;const t=await (await fetch('/api/store/theme')).json();if(t.cats&&t.cats[c.name]){i.value=t.cats[c.name];i.dataset.set=1;}},0);
   const c=id?storeData.categories.find(x=>x.id===id):null;
   openModal(`
     <div class="modal-header"><h3>${c?'Edit':'Add'} Category</h3><button class="modal-close" onclick="closeModal()"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="modal-body">
-      <input type="hidden" id="mcId" value="${c?c.id:''}" />
+      <div class="form-group"><label class="form-label">Card background color</label><input type="color" id="mcColor" value="#2a2a2e" oninput="this.dataset.set=1" /></div>
+<input type="hidden" id="mcId" value="${c?c.id:''}" />
 <div class="form-group"><label class="form-label">Gamemode</label><select class="form-input" id="mcServer">${(storeData.servers||[]).map(s=>`<option value="${s.id}" ${c&&c.server_id==s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
       <div class="form-group"><label class="form-label">Category Name</label><input class="form-input" id="mcName" value="${c?esc(c.name):''}" /></div>
       <div class="form-group"><label class="form-label">Description</label><input class="form-input" id="mcDesc" value="${c?esc(c.description||''):''}" /></div>
@@ -618,7 +620,11 @@ function openCategoryModal(id){
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveCategory()"><i class="fa-solid fa-save"></i>Save</button></div>
   `);
 }
+async function saveCategoryColor(){const i=document.getElementById('mcColor'),name=getV('mcName').trim();if(!i||!i.dataset.set||!name)return;const color=i.value;
+const t=await (await fetch('/api/store/theme')).json(),base=location.pathname.replace(/\/$/,'');
+const r=await fetch(base+'/theme',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({colors:t.colors||{},cats:Object.assign({},t.cats,{[name]:color})})});if(!r.ok)toast('Color was not saved','error');}
 function saveCategory(){
+saveCategoryColor();
   const id=document.getElementById('mcId').value;
   const data={
 server_id:Number(getV('mcServer'))||null,

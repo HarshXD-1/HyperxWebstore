@@ -33,8 +33,6 @@ setTimeout(show,6000);
 function fixIp(){const badge=document.getElementById('serverIpBadge'),menu=document.getElementById('serverDropdown');
  if(badge&&menu){const box=menu.parentElement;box.after(badge);badge.style.cssText='position:static;display:inline-flex;margin:0 8px;transform:none;vertical-align:middle';box.style.display='inline-block';}}
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG'&&/hyperxstore\.png/.test(e.target.src))e.target.style.display='none';},true);
-document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');
- if(a&&a.origin===location.origin&&a.pathname.endsWith('/index.html')){e.preventDefault();location.href=a.pathname.slice(0,-10)||'/';}},true);
 function uploader(){document.querySelectorAll('#mcIcon,#mpImage,#msmImage,#msrIcon,#storeLogo,#heroBanner,#msmImage,#msrIcon').forEach(input=>{
  if(input.dataset.hx)return;input.dataset.hx=1;const pick=document.createElement('input');pick.type='file';pick.accept='image/*';pick.style.marginTop='6px';
  pick.onchange=()=>{const img=new Image();img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height)),c=document.createElement('canvas');
